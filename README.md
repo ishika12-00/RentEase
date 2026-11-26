@@ -1,4 +1,4 @@
-Here is your clean README with **all HTML tags removed**, keeping the colourful emojis and simple Markdown design.
+
 
 # 🏡 RentEase
 

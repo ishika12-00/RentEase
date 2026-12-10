@@ -1,241 +1,511 @@
-document.addEventListener('DOMContentLoaded', () => {
-  // Set today's date as default on date inputs
-  const todayISO = new Date().toISOString().split('T')[0];
-  document.getElementById('recDate').value = todayISO;
-  document.getElementById('agrStartDate').value = todayISO;
+const $ = id => document.getElementById(id);
 
-  // Tab switching elements
-  const tabs = document.querySelectorAll('.doc-tab');
-  const receiptForm = document.getElementById('receiptForm');
-  const agreementForm = document.getElementById('agreementForm');
-  const sidebarHintText = document.getElementById('sidebarHintText');
+const months = [
+'April','May','June','July','August','September',
+'October','November','December','January','February','March'
+];
 
-  function switchDocumentTab(target) {
-    tabs.forEach((tab) => {
-      tab.classList.toggle('active', tab.dataset.tab === target);
-    });
+let currentUser = null;
+let authMode = 'login';
+let activeReceipt = null;
 
-    if (target === 'receipt') {
-      receiptForm.classList.add('active');
-      agreementForm.classList.remove('active');
-      sidebarHintText.textContent =
-        'Have your tenant details, property address and payment information ready.';
-    } else {
-      agreementForm.classList.add('active');
-      receiptForm.classList.remove('active');
-      sidebarHintText.textContent =
-        'Have landlord and tenant names, property address, rent, deposit and lease dates ready.';
-    }
-  }
+const monthGrid = $('monthGrid');
 
-  tabs.forEach((tab) => {
-    tab.addEventListener('click', () => switchDocumentTab(tab.dataset.tab));
-  });
-
-  // Hero quick-jump buttons
-  document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetTab = btn.getAttribute('data-jump-tab');
-      switchDocumentTab(targetTab);
-      document.getElementById('generator').scrollIntoView({ behavior: 'smooth' });
-    });
-  });
-
-  // Live Hero Card Preview binding (Monthly Receipt inputs)
-  const recTenantInput = document.getElementById('recTenant');
-  const recAddressInput = document.getElementById('recAddress');
-  const recMonthInput = document.getElementById('recMonth');
-  const recAmountInput = document.getElementById('recAmount');
-  const recCurrencyInput = document.getElementById('recCurrency');
-
-  const heroMonth = document.getElementById('heroPreviewMonth');
-  const heroTenant = document.getElementById('heroPreviewTenant');
-  const heroAddress = document.getElementById('heroPreviewAddress');
-  const heroAmount = document.getElementById('heroPreviewAmount');
-
-  function updateHeroPreview() {
-    heroMonth.textContent = recMonthInput.value || 'November 2026';
-    heroTenant.textContent = recTenantInput.value.trim() || '[Tenant name]';
-    heroAddress.textContent = recAddressInput.value.trim() || '[Rental property address]';
-
-    const rawAmount = parseFloat(recAmountInput.value);
-    if (!isNaN(rawAmount) && rawAmount > 0) {
-      heroAmount.textContent = `${recCurrencyInput.value}${rawAmount.toLocaleString()}`;
-    } else {
-      heroAmount.textContent = '[Amount]';
-    }
-  }
-
-  [recTenantInput, recAddressInput, recMonthInput, recAmountInput, recCurrencyInput].forEach(
-    (el) => el.addEventListener('input', updateHeroPreview)
-  );
-
-  // Modal & Document Generation
-  const modal = document.getElementById('previewModal');
-  const printableArea = document.getElementById('printableArea');
-  const modalDocType = document.getElementById('modalDocType');
-  const closeModalBtn = document.getElementById('closeModalBtn');
-  const printDocBtn = document.getElementById('printDocBtn');
-  const copyDocBtn = document.getElementById('copyDocBtn');
-
-  function escapeHTML(str) {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-  }
-
-  function formatDate(dateStr) {
-    if (!dateStr) return '—';
-    const date = new Date(dateStr + 'T00:00:00');
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  }
-
-  function openPreviewModal(badgeText, htmlContent) {
-    modalDocType.textContent = badgeText;
-    printableArea.innerHTML = htmlContent;
-    modal.classList.add('open');
-    modal.setAttribute('aria-hidden', 'false');
-  }
-
-  function closePreviewModal() {
-    modal.classList.remove('open');
-    modal.setAttribute('aria-hidden', 'true');
-  }
-
-  closeModalBtn.addEventListener('click', closePreviewModal);
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) closePreviewModal();
-  });
-
-  printDocBtn.addEventListener('click', () => {
-    window.print();
-  });
-
-  copyDocBtn.addEventListener('click', () => {
-    const plainText = printableArea.innerText;
-    navigator.clipboard.writeText(plainText).then(() => {
-      const original = copyDocBtn.textContent;
-      copyDocBtn.textContent = 'Copied!';
-      setTimeout(() => (copyDocBtn.textContent = original), 1800);
-    });
-  });
-
-  // Generate Monthly Rent Receipt
-  receiptForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-
-    const landlord = escapeHTML(document.getElementById('recLandlord').value.trim());
-    const tenant = escapeHTML(recTenantInput.value.trim());
-    const address = escapeHTML(recAddressInput.value.trim());
-    const month = escapeHTML(recMonthInput.value);
-    const currency = escapeHTML(recCurrencyInput.value);
-    const amount = parseFloat(recAmountInput.value).toLocaleString();
-    const payDate = formatDate(document.getElementById('recDate').value);
-    const method = escapeHTML(document.getElementById('recMethod').value);
-    const receiptId = 'RE-' + Math.floor(100000 + Math.random() * 900000);
-
-    const receiptHTML = `
-      <div class="doc-header-bar">
-        <div>
-          <h2>RENT RECEIPT</h2>
-          <p style="color:#75625d; font-size:0.85rem;">Official Payment Acknowledgement</p>
-        </div>
-        <div class="doc-meta-tag">
-          <strong>Receipt No:</strong> ${receiptId}<br />
-          <strong>Date Issued:</strong> ${payDate}
-        </div>
-      </div>
-
-      <div class="doc-summary-box">
-        <div>
-          <span style="font-size:0.75rem; color:#75625d; display:block;">RENTAL PERIOD</span>
-          <strong style="font-size:1.1rem; color:#432820;">${month}</strong>
-        </div>
-        <div style="text-align:right;">
-          <span style="font-size:0.75rem; color:#75625d; display:block;">AMOUNT RECEIVED</span>
-          <strong style="font-size:1.4rem; color:#432820;">${currency}${amount}</strong>
-        </div>
-      </div>
-
-      <table class="doc-table">
-        <tr><td>Received From (Tenant)</td><td>${tenant}</td></tr>
-        <tr><td>Received By (Landlord)</td><td>${landlord}</td></tr>
-        <tr><td>Rental Property Address</td><td>${address}</td></tr>
-        <tr><td>Payment Date</td><td>${payDate}</td></tr>
-        <tr><td>Payment Method</td><td>${method}</td></tr>
-      </table>
-
-      <p style="font-size:0.88rem; color:#4a3b37; margin-top:20px;">
-        Received with thanks the sum of <strong>${currency}${amount}</strong> from <strong>${tenant}</strong> towards monthly rent for the property located at <strong>${address}</strong> for the period of <strong>${month}</strong>.
-      </p>
-
-      <div class="signature-row">
-        <div class="sig-box">Landlord Signature (${landlord})</div>
-        <div class="sig-box">Date: ${payDate}</div>
-      </div>
-    `;
-
-    openPreviewModal('MONTHLY RENT RECEIPT', receiptHTML);
-  });
-
-  // Generate Tenant Rent Agreement
-  agreementForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-
-    const landlord = escapeHTML(document.getElementById('agrLandlord').value.trim());
-    const tenant = escapeHTML(document.getElementById('agrTenant').value.trim());
-    const address = escapeHTML(document.getElementById('agrAddress').value.trim());
-    const currency = escapeHTML(document.getElementById('agrCurrency').value);
-    const rent = parseFloat(document.getElementById('agrRent').value).toLocaleString();
-    const deposit = parseFloat(document.getElementById('agrDeposit').value).toLocaleString();
-    const startDate = formatDate(document.getElementById('agrStartDate').value);
-    const duration = escapeHTML(document.getElementById('agrDuration').value);
-    const notice = escapeHTML(document.getElementById('agrNotice').value);
-    const customTerms = escapeHTML(document.getElementById('agrTerms').value.trim());
-
-    const agreementHTML = `
-      <div class="doc-header-bar">
-        <div>
-          <h2>RESIDENTIAL RENT AGREEMENT</h2>
-          <p style="color:#75625d; font-size:0.85rem;">Standard Tenancy Terms &amp; Conditions</p>
-        </div>
-        <div class="doc-meta-tag">
-          <strong>Effective Date:</strong> ${startDate}<br />
-          <strong>Term:</strong> ${duration}
-        </div>
-      </div>
-
-      <p style="font-size:0.92rem; margin-bottom:16px;">
-        This Rent Agreement is made and executed on <strong>${startDate}</strong> between <strong>${landlord}</strong> (hereinafter referred to as the "Landlord") and <strong>${tenant}</strong> (hereinafter referred to as the "Tenant").
-      </p>
-
-      <table class="doc-table">
-        <tr><td>Premises Address</td><td>${address}</td></tr>
-        <tr><td>Tenancy Duration</td><td>${duration} starting ${startDate}</td></tr>
-        <tr><td>Monthly Rent</td><td>${currency}${rent} per month</td></tr>
-        <tr><td>Security Deposit</td><td>${currency}${deposit} (Refundable upon vacation)</td></tr>
-        <tr><td>Termination Notice</td><td>${notice} prior written notice by either party</td></tr>
-      </table>
-
-      <h4 style="color:#432820; margin-top:20px; font-size:0.95rem;">Agreed Terms &amp; Covenants:</h4>
-      <ol class="doc-clause-list">
-        <li>The Tenant agrees to pay the monthly rent of <strong>${currency}${rent}</strong> promptly on or before the 5th day of each calendar month.</li>
-        <li>The refundable security deposit of <strong>${currency}${deposit}</strong> shall be returned at the end of the tenancy after deducting any unpaid dues or damages beyond normal wear and tear.</li>
-        <li>The premises shall be used strictly for residential purposes and shall not be sublet without the Landlord's prior written consent.</li>
-        <li>Either party may terminate this agreement by providing <strong>${notice}</strong> written notice.</li>
-        ${customTerms ? `<li>${customTerms}</li>` : ''}
-      </ol>
-
-      <div class="signature-row">
-        <div class="sig-box">Landlord Signature<br /><strong>${landlord}</strong></div>
-        <div class="sig-box">Tenant Signature<br /><strong>${tenant}</strong></div>
-      </div>
-    `;
-
-    openPreviewModal('TENANT RENT AGREEMENT', agreementHTML);
-  });
+months.forEach((m, i) => {
+let d = document.createElement('label');
+d.className = 'month';
+d.innerHTML = `<input type="checkbox" value="${m}" checked> ${m}`;
+monthGrid.appendChild(d);
 });
+
+function getUsers() {
+return JSON.parse(localStorage.getItem('rentease_users') || '{}');
+}
+
+function getDocs() {
+return JSON.parse(localStorage.getItem('rentease_docs') || '{}');
+}
+
+function docsForUser() {
+return getDocs()[currentUser || 'guest'] || [];
+}
+
+function setDocs(docs) {
+let all = getDocs();
+all[currentUser || 'guest'] = docs;
+localStorage.setItem('rentease_docs', JSON.stringify(all));
+refreshDashboard();
+}
+
+function toast(msg) {
+$('toast').textContent = msg;
+$('toast').classList.add('show');
+setTimeout(() => $('toast').classList.remove('show'), 2600);
+}
+
+function openAuth() {
+authMode = 'login';
+renderAuth();
+$('authModal').classList.add('show');
+}
+
+function closeAuth() {
+$('authModal').classList.remove('show');
+}
+
+function toggleAuthMode() {
+authMode = authMode === 'login' ? 'signup' : 'login';
+renderAuth();
+}
+
+function renderAuth() {
+$('authTitle').textContent =
+authMode === 'login' ? 'Welcome back' : 'Create your account';
+
+$('authDesc').textContent =
+authMode === 'login'
+? 'Sign in to access your saved agreements and receipts.'
+: 'Create an account to keep your rental documents organised.';
+
+$('authSubmit').textContent =
+authMode === 'login' ? 'Sign in' : 'Create account';
+
+$('confirmField').classList.toggle('hidden', authMode === 'login');
+
+$('switchText').textContent =
+authMode === 'login' ? 'New to RentEase?' : 'Already have an account?';
+
+$('switchAuth').textContent =
+authMode === 'login' ? 'Create an account' : 'Sign in';
+}
+
+$('authForm').addEventListener('submit', e => {
+e.preventDefault();
+
+let email = $('authEmail').value.trim().toLowerCase();
+let pass = $('authPassword').value;
+let users = getUsers();
+
+if (authMode === 'signup') {
+
+if (pass !== $('authConfirm').value) {
+toast('Passwords do not match.');
+return;
+}
+
+if (users[email]) {
+toast('Account already exists. Please sign in.');
+return;
+}
+
+users[email] = pass;
+
+localStorage.setItem('rentease_users', JSON.stringify(users));
+
+toast('Account created successfully.');
+
+} else if (users[email] !== pass) {
+
+toast('Email or password is incorrect.');
+return;
+
+}
+
+currentUser = email;
+
+closeAuth();
+updateAccount();
+refreshDashboard();
+});
+
+function updateAccount() {
+$('userLabel').textContent = currentUser || 'Demo workspace';
+
+$('accountBtn').classList.toggle('hidden', !!currentUser);
+$('logoutBtn').classList.toggle('hidden', !currentUser);
+}
+
+function logout() {
+currentUser = null;
+updateAccount();
+refreshDashboard();
+openAuth();
+}
+
+function validatePAN(input) {
+
+let ok = !input.value || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(input.value);
+
+input.setCustomValidity(
+ok ? '' : 'Enter a valid PAN, e.g. ABCDE1234F'
+);
+
+let hint = $(input.id === 'rPAN' ? 'rPANHint' : 'panAgreementHint');
+
+if (hint) {
+hint.textContent = ok
+? (input.value ? 'PAN format looks valid.' : 'PAN format: 5 letters, 4 digits, 1 letter.')
+: 'Invalid PAN format. Example: ABCDE1234F';
+
+hint.style.color = ok ? '' : '#b33';
+}
+
+return ok;
+}
+
+const val = id => $(id).value.trim();
+
+const money = n =>
+'₹' + Number(n || 0).toLocaleString('en-IN');
+
+function agreementHTML() {
+
+let landlord = val('landlord') || '________________';
+let tenant = val('tenant') || '________________';
+let address = val('address') || '________________';
+let rent = val('rent');
+let deposit = val('deposit');
+let start = val('startDate');
+let end = val('endDate');
+
+return `
+<h3>RENTAL AGREEMENT</h3>
+
+<p>
+This Rental Agreement is made between
+<b>${landlord}</b> (Landlord) and
+<b>${tenant}</b> (Tenant) for the premises described below.
+</p>
+
+<h4>1. PROPERTY</h4>
+<p>${address}</p>
+
+<h4>2. TERM</h4>
+<p>
+The tenancy shall commence on
+<b>${start || '__________'}</b> and end on
+<b>${end || '__________'}</b>,
+subject to the terms agreed by both parties.
+</p>
+
+<h4>3. MONTHLY RENT</h4>
+<p>
+The Tenant shall pay monthly rent of
+<b>${rent ? money(rent) : '₹________'}</b>,
+due on or before the
+<b>${val('dueDay') || '1st'}</b> of each month.
+</p>
+
+<h4>4. SECURITY DEPOSIT</h4>
+<p>
+A refundable security deposit of
+<b>${deposit ? money(deposit) : '₹________'}</b>
+shall be held and returned subject to lawful deductions
+and settlement of dues.
+</p>
+
+<h4>5. NOTICE PERIOD</h4>
+<p>
+Either party shall provide
+<b>${val('notice') || '30 days'}</b>
+written notice to terminate the tenancy,
+subject to applicable law and this agreement.
+</p>
+
+<h4>6. USE AND MAINTENANCE</h4>
+<p>
+The premises shall be used for lawful residential purposes.
+The Tenant shall take reasonable care of the property
+and report maintenance issues to the Landlord.
+</p>
+
+<h4>7. UTILITIES AND OTHER TERMS</h4>
+<p>
+Utility payments and other responsibilities shall be
+as mutually agreed.
+${val('terms') || 'Any additional terms should be recorded here in writing.'}
+</p>
+
+<p style="margin-top:17px">
+Both parties confirm that they have read and understood
+this agreement and agree to its terms.
+</p>
+
+<div class="signature">
+<div class="sig">Landlord signature & date</div>
+<div class="sig">Tenant signature & date</div>
+</div>
+
+<p style="margin-top:24px">
+Witness 1: ____________________
+&nbsp;&nbsp; Witness 2: ____________________
+</p>
+
+<p style="font-size:10px;color:#777;margin-top:22px">
+Prepared using RentEase • Review local stamp duty and
+registration requirements before execution.
+</p>
+`;
+}
+
+function updateAgreementPreview() {
+$('agreementPreview').innerHTML = agreementHTML();
+}
+
+$('agreementForm').addEventListener('input', updateAgreementPreview);
+$('agreementForm').addEventListener('change', updateAgreementPreview);
+
+function saveAgreement() {
+
+if (!$('agreementForm').reportValidity()) return;
+
+if (!validatePAN($('panAgreement'))) return;
+
+let doc = {
+id: Date.now(),
+type: 'Agreement',
+title: 'Rent agreement – ' + val('tenant'),
+date: new Date().toLocaleDateString('en-IN'),
+html: agreementHTML(),
+data: {
+landlord: val('landlord'),
+tenant: val('tenant')
+}
+};
+
+let docs = docsForUser();
+
+docs.unshift(doc);
+
+setDocs(docs);
+
+toast('Agreement saved to My Documents.');
+}
+
+function printDoc() {
+updateAgreementPreview();
+window.print();
+}
+
+function selectAllMonths() {
+monthGrid.querySelectorAll('input').forEach(x => x.checked = true);
+}
+
+function clearMonths() {
+monthGrid.querySelectorAll('input').forEach(x => x.checked = false);
+}
+
+function generateReceipts() {
+
+let fields = ['rTenant', 'rLandlord', 'rAddress', 'rRent'];
+
+if (fields.some(id => !val(id))) {
+toast('Please complete the required receipt details.');
+return;
+}
+
+if (!validatePAN($('rPAN'))) return;
+
+let selected = [
+...monthGrid.querySelectorAll('input:checked')
+].map(x => x.value);
+
+if (!selected.length) {
+toast('Select at least one month.');
+return;
+}
+
+let docs = docsForUser();
+let created = [];
+
+selected.forEach(m => {
+
+let html = receiptHTML(m);
+
+let doc = {
+id: Date.now() + created.length,
+type: 'Receipt',
+title: `Rent receipt – ${m} ${$('fy').value}`,
+date: new Date().toLocaleDateString('en-IN'),
+html
+};
+
+docs.unshift(doc);
+created.push(doc);
+
+});
+
+setDocs(docs);
+
+activeReceipt = created[0];
+
+$('receiptPreview').innerHTML =
+activeReceipt.html +
+'<div class="actions no-print"><button class="btn gold" onclick="window.print()">Print / Save PDF</button></div>';
+
+toast(`${created.length} receipt(s) saved.`);
+}
+
+function receiptHTML(month) {
+
+return `
+<div style="text-align:center">
+
+<div style="font:700 10px Arial;letter-spacing:2px;color:#a77935">
+RENTEASE · RENT RECORD
+</div>
+
+<h3 style="margin-top:8px">RENT RECEIPT</h3>
+
+<p>Financial Year ${$('fy').value} · ${month}</p>
+
+</div>
+
+<hr style="border:0;border-top:1px solid #ddd;margin:18px 0">
+
+<p><b>Received from:</b> ${val('rTenant')}</p>
+
+<p><b>Amount:</b> ${money(val('rRent'))}</p>
+
+<p><b>For property:</b> ${val('rAddress')}</p>
+
+<p><b>Rent paid to:</b> ${val('rLandlord')}</p>
+
+<p><b>Payment mode:</b> ${val('rMode')}</p>
+
+<p><b>Landlord PAN:</b> ${val('rPAN') || 'Not provided'}</p>
+
+<p style="margin-top:20px">
+Received the above amount towards rent for the month of
+<b>${month}</b>.
+</p>
+
+<div class="signature">
+<div class="sig">Tenant signature</div>
+<div class="sig">Landlord signature</div>
+</div>
+
+<p style="font-size:10px;color:#777;margin-top:25px">
+Please retain this receipt with proof of payment.
+This receipt should only be used where rent has actually been paid.
+</p>
+`;
+}
+
+function refreshDashboard() {
+
+let docs = docsForUser();
+
+$('statDocs').textContent = docs.length;
+
+$('statAgreements').textContent =
+docs.filter(d => d.type === 'Agreement').length;
+
+$('statReceipts').textContent =
+docs.filter(d => d.type === 'Receipt').length;
+
+let list = $('documentsList');
+
+if (!docs.length) {
+
+list.innerHTML = `
+<div class="empty">
+No saved documents yet.<br>
+Create an agreement or rent receipt to see it here.
+</div>`;
+
+return;
+}
+
+list.innerHTML = docs.map(d => `
+<div class="doc-item">
+
+<div>
+<strong>${escapeHTML(d.title)}</strong>
+<small>${d.type} · ${d.date}</small>
+</div>
+
+<div style="display:flex;gap:7px">
+
+<button class="btn secondary" onclick="openSaved(${d.id})">
+Open
+</button>
+
+<button class="btn outline" onclick="deleteDoc(${d.id})">
+Delete
+</button>
+
+</div>
+</div>
+`).join('');
+
+}
+
+function escapeHTML(s) {
+
+return String(s).replace(/[&<>"']/g, c => ({
+'&': '&amp;',
+'<': '&lt;',
+'>': '&gt;',
+'"': '&quot;',
+"'": '&#39;'
+}[c]));
+
+}
+
+function openSaved(id) {
+
+let d = docsForUser().find(x => x.id === id);
+
+if (!d) return;
+
+switchTab(d.type === 'Agreement' ? 'agreement' : 'receipt');
+
+if (d.type === 'Agreement') {
+$('agreementPreview').innerHTML = d.html;
+} else {
+$('receiptPreview').innerHTML = d.html;
+activeReceipt = d;
+}
+
+window.scrollTo({
+top: 0,
+behavior: 'smooth'
+});
+
+}
+
+function deleteDoc(id) {
+
+if (!confirm('Delete this saved document?')) return;
+
+setDocs(docsForUser().filter(d => d.id !== id));
+
+toast('Document deleted.');
+}
+
+function switchTab(tab) {
+
+document.querySelectorAll('.tab').forEach(b =>
+b.classList.toggle('active', b.dataset.tab === tab)
+);
+
+['agreement', 'receipt', 'documents'].forEach(t =>
+$(t + 'View').classList.toggle('hidden', t !== tab)
+);
+
+if (tab === 'documents') refreshDashboard();
+
+}
+
+document.querySelectorAll('.tab').forEach(b =>
+b.addEventListener('click', () => switchTab(b.dataset.tab))
+);
+
+updateAgreementPreview();
+updateAccount();
+refreshDashboard();
+
+setTimeout(() => {
+if (!currentUser) openAuth();
+}, 3000);
